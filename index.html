@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>老師真讚抽獎雜貨店</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --wood-dark: #3E2723;
+            --wood-light: #5D4037;
+            --retro-red: #C0392B;
+            --retro-gold: #F1C40F;
+            --paper-bg: #F5E6CA;
+        }
+
+        body {
+            font-family: 'Noto Serif TC', serif;
+            background-color: #1a1a1a;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 讀取遮罩 */
+        #loading-mask {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 200;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: var(--retro-gold); transition: opacity 0.5s;
+        }
+
+        /* ================= 場景控制 ================= */
+        #viewport {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            perspective: 1500px;
+            overflow: hidden;
+        }
+
+        /* 雜貨店內部 (背景層) */
+        #scene-interior {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            /* 背景圖片更換為指定連結 */
+            background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.5)), 
+                        url('https://i.meee.com.tw/UCzygHN.jpg');
+            background-size: cover;
+            background-position: center;
+            transform: translateZ(0);
+            transition: transform 2.5s cubic-bezier(0.25, 1, 0.5, 1);
+            z-index: 1;
+        }
+
+        .zoom-to-table {
+            transform: scale(2.5) translateY(10%) !important; 
+        }
+
+        /* 門層 */
+        .door-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .doors-active { pointer-events: auto; }
+
+        .door {
+            position: absolute; top: 0; width: 50%; height: 100%;
+            background-color: var(--wood-dark);
+            background-image: repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0,0,0,0.2) 50px, rgba(0,0,0,0.2) 52px);
+            border: 8px solid #281917;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.8);
+            transition: transform 1.5s ease-in-out;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .door-left { left: 0; transform-origin: left; border-right: 2px solid #000; }
+        .door-right { right: 0; transform-origin: right; border-left: 2px solid #000; }
+        
+        .door-open .door-left { transform: rotateY(-110deg); }
+        .door-open .door-right { transform: rotateY(110deg); }
+
+        /* 招牌 */
+        .signboard {
+            position: absolute; top: 15%; left: 50%; transform: translateX(-50%);
+            z-index: 20;
+            background: var(--retro-red); color: var(--retro-gold);
+            padding: 20px 40px; border: 4px solid var(--retro-gold);
+            border-radius: 10px; box-shadow: 0 10px 20px rgba(0,0,0,0.6);
+            text-align: center; text-shadow: 2px 2px 0px #000;
+            transition: opacity 1s, visibility 1s;
+        }
+
+        /* 進入按鈕 */
+        #btn-enter {
+            position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%);
+            z-index: 20; transition: opacity 0.5s, visibility 0.5s;
+        }
+
+        .fade-out {
+            opacity: 0;
+            visibility: hidden; /* 確保隱藏後無法點擊 */
+        }
+
+        /* ================= 遊戲區 ================= */
+        #game-interface {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 5;
+            opacity: 0; pointer-events: none;
+            transition: opacity 1s ease-in 1s;
+        }
+
+        .show-game { opacity: 1 !important; pointer-events: auto !important; }
+
+        .wheel-container {
+            position: relative; width: 320px; height: 320px;
+            border-radius: 50%;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            background: #fff; padding: 5px;
+        }
+        @media (min-width: 768px) { .wheel-container { width: 500px; height: 500px; } }
+
+        .pointer {
+            position: absolute; top: -25px; left: 50%; transform: translateX(-50%);
+            width: 50px; height: 60px; background: var(--retro-red);
+            clip-path: polygon(100% 0, 50% 100%, 0 0); z-index: 20;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.5));
+        }
+
+        .btn-retro {
+            background: var(--retro-red); color: #fff;
+            border: 2px solid var(--retro-gold);
+            padding: 10px 30px; font-size: 1.5rem; font-weight: bold;
+            border-radius: 50px; cursor: pointer;
+            box-shadow: 0 5px 0 #8e2b21, 0 10px 20px rgba(0,0,0,0.4);
+            transition: all 0.1s;
+        }
+        .btn-retro:active { transform: translateY(5px); box-shadow: 0 0 0 #8e2b21; }
+        .btn-retro:disabled { filter: grayscale(1); cursor: not-allowed; transform: none; }
+
+        /* 戰利品背包區 */
+        #loot-bag {
+            position: absolute; top: 60px; right: 20px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(5px);
+            padding: 10px; border-radius: 10px;
+            border: 2px solid rgba(255,255,255,0.3);
+            width: 200px; max-height: 400px; overflow-y: auto;
+            z-index: 60;
+            display: none; /* 初始隱藏 */
+            color: white;
+        }
+
+        /* 彈窗 */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 100;
+            display: none; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: var(--paper-bg); padding: 30px; border-radius: 15px;
+            width: 90%; max-width: 400px; text-align: center;
+            border: 4px solid var(--wood-light);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    </style>
+</head>
+<body>
+
+    <!-- 載入畫面 -->
+    <div id="loading-mask">
+        <i class="fas fa-spinner fa-spin text-5xl mb-4"></i>
+        <p>正在擺設雜貨店...</p>
+        <p id="loading-text" class="text-xs text-gray-500 mt-2">連線 Google 試算表中</p>
+    </div>
+
+    <div id="viewport">
+        <div id="scene-interior"></div>
+
+        <!-- 遊戲介面 -->
+        <div id="game-interface">
+            <!-- 頂部功能列 -->
+            <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-center text-white/80 z-50">
+                <button type="button" onclick="handleBackToEntrance()" class="bg-black/40 px-3 py-2 rounded-lg hover:bg-black/60 backdrop-blur-sm transition border border-white/20 flex items-center gap-2 pointer-events-auto">
+                    <i class="fas fa-door-open"></i> 回門口重置
+                </button>
+                <div class="text-sm bg-black/20 px-2 py-1 rounded">老師真讚抽獎系統 v4.1</div>
+            </div>
+
+            <!-- 右上角戰利品區 -->
+            <div id="loot-bag">
+                <h3 class="text-yellow-400 font-bold border-b border-white/20 pb-1 mb-2">
+                    <i class="fas fa-gift mr-1"></i> 本次戰利品
+                </h3>
+                <div id="loot-list" class="space-y-2 text-sm">
+                    <!-- JS 填充 -->
+                </div>
+                <div id="draws-left-display" class="mt-2 text-right text-xs text-gray-300">
+                    剩餘次數: 0
+                </div>
+            </div>
+
+            <div class="wheel-container">
+                <div class="pointer"></div>
+                <!-- Canvas -->
+                <canvas id="wheelCanvas" class="w-full h-full"></canvas>
+            </div>
+
+            <div class="mt-8">
+                <button id="btn-spin" class="btn-retro text-2xl px-12 py-4">
+                    開始抽獎
+                </button>
+            </div>
+        </div>
+
+        <!-- 大門層 -->
+        <div id="door-container" class="door-container doors-active">
+            <div id="signboard" class="signboard">
+                <h1 class="text-3xl md:text-5xl font-bold mb-2">老師真讚</h1>
+                <p class="text-xl md:text-2xl tracking-widest">抽獎雜貨店</p>
+                <div id="config-status" class="text-xs mt-2 text-yellow-200"></div>
+            </div>
+
+            <div class="door door-left">
+                <div class="w-4 h-4 rounded-full bg-yellow-600 border border-black absolute right-4 top-1/2 shadow-lg"></div>
+            </div>
+            <div class="door door-right">
+                <div class="w-4 h-4 rounded-full bg-yellow-600 border border-black absolute left-4 top-1/2 shadow-lg"></div>
+            </div>
+
+            <button id="btn-enter" class="btn-retro animate-pulse">
+                進入雜貨店
+            </button>
+        </div>
+    </div>
+
+    <!-- 1. 詢問次數彈窗 -->
+    <div id="modal-count" class="modal-overlay">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">今天可以抽幾次？</h2>
+            <div class="flex justify-center gap-4 mb-6">
+                <button onclick="setDrawCount(1)" class="w-16 h-16 rounded-full bg-yellow-100 border-4 border-yellow-500 text-2xl font-bold hover:bg-yellow-200">1</button>
+                <button onclick="setDrawCount(3)" class="w-16 h-16 rounded-full bg-yellow-100 border-4 border-yellow-500 text-2xl font-bold hover:bg-yellow-200">3</button>
+                <button onclick="setDrawCount(5)" class="w-16 h-16 rounded-full bg-yellow-100 border-4 border-yellow-500 text-2xl font-bold hover:bg-yellow-200">5</button>
+            </div>
+            <div class="flex items-center justify-center gap-2">
+                <span>自訂：</span>
+                <input type="number" id="custom-count" min="1" max="10" class="w-20 border-b-2 border-gray-400 text-center text-xl" placeholder="#">
+                <button onclick="setCustomDrawCount()" class="bg-gray-800 text-white px-3 py-1 rounded">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 中獎結果彈窗 -->
+    <div id="modal-result" class="modal-overlay">
+        <div class="modal-content relative">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">恭喜獲得！</h2>
+            <div id="result-display" class="mb-4 flex flex-col items-center justify-center min-h-[150px]">
+                <!-- 結果內容由 JS 填充 -->
+            </div>
+            <button id="btn-next-action" onclick="handleNextAction()" class="w-full bg-red-600 text-white py-3 rounded-lg font-bold hover:bg-red-700 transition">
+                繼續
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. 輸入學號彈窗 (最後一步) -->
+    <div id="modal-claim" class="modal-overlay">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold text-gray-800 mb-2">登記領獎</h2>
+            <p class="text-sm text-gray-600 mb-2">本次共獲得 <span id="total-wins-count" class="font-bold text-red-600"></span> 項獎品</p>
+            <div id="final-summary" class="text-xs text-gray-500 mb-4 max-h-20 overflow-y-auto bg-gray-100 p-2 rounded"></div>
+            
+            <p class="text-sm font-bold text-gray-800">請輸入學號：</p>
+            <input type="text" id="student-id" maxlength="6" inputmode="numeric" placeholder="12345" 
+                class="w-full text-center text-3xl font-mono tracking-widest p-2 border-b-4 border-gray-300 focus:border-red-500 outline-none bg-transparent mb-6 transition-colors">
+            
+            <div class="flex gap-2">
+                <button onclick="location.reload()" class="flex-1 bg-gray-400 text-white py-2 rounded-lg font-bold">放棄</button>
+                <button id="btn-submit" onclick="submitRecord()" class="flex-1 bg-green-600 text-white py-2 rounded-lg font-bold hover:bg-green-700">
+                    確認登記
+                </button>
+            </div>
+            <p id="submit-status" class="text-xs text-red-500 mt-2 h-4"></p>
+        </div>
+    </div>
+
+    <script>
+        // ================================================================
+        //  設定區域 (已填入指定網址)
+        // ================================================================
+        
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzgG9zEUaSH7r7SE5cGKuyNu4v3ca-JLk30NDqGsxu9GSp0WBCfq80JjyM5gmYV7iLiDg/exec";
+
+        // 預設資料
+        let prizes = [
+            { label: "測試A", color: "Red", icon: "🔴", image: "" },
+            { label: "測試B", color: "Blue", icon: "🔵", image: "" },
+            { label: "測試C", color: "Green", icon: "🟢", image: "" }
+        ];
+
+        // ================= 狀態變數 =================
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        let currentRotation = 0;
+        let isSpinning = false;
+        let currentPrize = null;
+        
+        // 多抽機制變數
+        let totalDraws = 1;      // 總共要抽幾次
+        let remainingDraws = 0;  // 剩餘次數
+        let wonPrizesLog = [];   // 戰利品紀錄 (Array of Objects)
+
+        // ================= 初始化 =================
+        window.onload = async () => {
+            await fetchConfig();
+        };
+
+        async function fetchConfig() {
+            try {
+                document.getElementById('loading-text').innerText = "讀取獎品清單...";
+                const response = await fetch(GOOGLE_SCRIPT_URL);
+                const data = await response.json();
+                
+                if (Array.isArray(data) && data.length > 0) {
+                    prizes = data;
+                    document.getElementById('config-status').innerText = "(已連線雲端)";
+                    document.getElementById('loading-text').innerText = "下載獎品圖片中...";
+                    await preloadImages();
+                }
+            } catch (e) {
+                console.error("無法讀取設定", e);
+                document.getElementById('config-status').innerText = "(連線失敗，使用預設值)";
+            } finally {
+                initWheel();
+            }
+        }
+
+        function preloadImages() {
+            const promises = prizes.map(prize => {
+                return new Promise((resolve) => {
+                    if (prize.image && prize.image.trim() !== "") {
+                        const img = new Image();
+                        img.crossOrigin = "Anonymous";
+                        img.src = prize.image;
+                        img.onload = () => { prize.imgObj = img; resolve(); };
+                        img.onerror = () => { prize.image = ""; resolve(); };
+                    } else {
+                        resolve();
+                    }
+                });
+            });
+            return Promise.all(promises);
+        }
+
+        function initWheel() {
+            document.getElementById('loading-mask').style.opacity = '0';
+            setTimeout(() => document.getElementById('loading-mask').style.display = 'none', 500);
+            
+            // 修正畫質：根據 DPR 調整 Canvas 尺寸
+            const dpr = window.devicePixelRatio || 1;
+            // 獲取 CSS 顯示大小 (這裡假設 CSS 寬高與容器一致，或透過 getBoundingClientRect)
+            // 簡單起見，我們將內部解析度設為 1000x1000 (2倍於 CSS 的 500px)
+            canvas.width = 1000;
+            canvas.height = 1000;
+            
+            // 在繪圖時我們維持 500x500 的坐標系，利用 scale 放大
+            ctx.scale(2, 2); 
+
+            drawWheel();
+        }
+
+        // ================= 繪圖邏輯 =================
+        function drawWheel() {
+            const width = 500; // 邏輯寬度
+            const height = 500; // 邏輯高度
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const radius = width / 2 - 10;
+            const segmentAngle = (2 * Math.PI) / prizes.length;
+
+            ctx.clearRect(0, 0, width, height);
+
+            prizes.forEach((prize, i) => {
+                const startAngle = i * segmentAngle + currentRotation;
+                const endAngle = startAngle + segmentAngle;
+
+                // 扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+                // 支援英文顏色字串
+                ctx.fillStyle = prize.color; 
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#fff";
+                ctx.stroke();
+
+                // 內容
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + segmentAngle / 2);
+                
+                if (prize.imgObj && prize.imgObj.complete) {
+                    const imgSize = 40;
+                    const imgOffset = radius - 40;
+                    ctx.rotate(Math.PI / 2); 
+                    try {
+                        ctx.drawImage(prize.imgObj, -imgSize/2, -imgOffset, imgSize, imgSize);
+                    } catch(e){}
+                    
+                    ctx.textAlign = "center";
+                    ctx.fillStyle = "#fff";
+                    ctx.font = "bold 16px 'Noto Sans TC'";
+                    ctx.shadowColor = "rgba(0,0,0,0.8)";
+                    ctx.shadowBlur = 4;
+                    ctx.fillText(prize.label, 0, -imgOffset + imgSize + 15);
+                } else {
+                    ctx.textAlign = "right";
+                    ctx.fillStyle = "#fff";
+                    ctx.font = "bold 24px 'Noto Sans TC'";
+                    ctx.shadowColor = "rgba(0,0,0,0.5)";
+                    ctx.shadowBlur = 4;
+                    const textToShow = (prize.icon || "") + " " + prize.label;
+                    ctx.fillText(textToShow, radius - 30, 10);
+                }
+                ctx.restore();
+            });
+        }
+
+        // ================= 流程控制 =================
+        
+        // 1. 點擊進入雜貨店
+        document.getElementById('btn-enter').addEventListener('click', () => {
+            const doorContainer = document.getElementById('door-container');
+            const sceneInterior = document.getElementById('scene-interior');
+            const signboard = document.getElementById('signboard');
+            const btnEnter = document.getElementById('btn-enter');
+
+            // 修正：增加 fade-out class 確保隱藏
+            btnEnter.classList.add('fade-out');
+            signboard.classList.add('fade-out');
+            doorContainer.classList.add('door-open');
+
+            setTimeout(() => {
+                doorContainer.classList.remove('doors-active'); // 移除大門層的點擊阻擋
+                sceneInterior.classList.add('zoom-to-table');
+                
+                // 動畫結束後，先不顯示遊戲介面，而是顯示「詢問次數」
+                showCountModal();
+            }, 1200);
+        });
+
+        // 2. 顯示次數詢問
+        function showCountModal() {
+            document.getElementById('modal-count').style.display = 'flex';
+        }
+
+        function setCustomDrawCount() {
+            const val = document.getElementById('custom-count').value;
+            if(val > 0) setDrawCount(parseInt(val));
+        }
+
+        function setDrawCount(n) {
+            totalDraws = n;
+            remainingDraws = n;
+            document.getElementById('modal-count').style.display = 'none';
+            
+            // 正式進入遊戲畫面
+            document.getElementById('game-interface').classList.add('show-game');
+            
+            // 顯示背包
+            document.getElementById('loot-bag').style.display = 'block';
+            updateLootDisplay();
+        }
+
+        function updateLootDisplay() {
+            const list = document.getElementById('loot-list');
+            const countDisplay = document.getElementById('draws-left-display');
+            
+            list.innerHTML = wonPrizesLog.map(p => `
+                <div class="flex items-center gap-2 border-b border-white/10 pb-1">
+                    <span class="text-lg">${p.image ? '🎁' : p.icon}</span>
+                    <span>${p.label}</span>
+                </div>
+            `).join('');
+
+            countDisplay.innerText = `剩餘次數: ${remainingDraws}`;
+        }
+
+        // 3. 抽獎邏輯
+        document.getElementById('btn-spin').addEventListener('click', () => {
+            if (isSpinning || remainingDraws <= 0) return;
+            isSpinning = true;
+            document.getElementById('btn-spin').disabled = true;
+            document.getElementById('btn-spin').classList.add('opacity-50');
+
+            let velocity = 0.4 + Math.random() * 0.2;
+            const deceleration = 0.992; 
+
+            function animate() {
+                if (velocity < 0.001) {
+                    isSpinning = false;
+                    determineWinner();
+                    return;
+                }
+                velocity *= deceleration;
+                currentRotation += velocity;
+                drawWheel();
+                requestAnimationFrame(animate);
+            }
+            animate();
+        });
+
+        function determineWinner() {
+            const segmentAngle = (2 * Math.PI) / prizes.length;
+            const normalizedRotation = currentRotation % (2 * Math.PI);
+            let winningAngle = (1.5 * Math.PI - normalizedRotation);
+            while (winningAngle < 0) winningAngle += 2 * Math.PI;
+            while (winningAngle >= 2 * Math.PI) winningAngle -= 2 * Math.PI;
+            
+            const winningIndex = Math.floor(winningAngle / segmentAngle);
+            currentPrize = prizes[winningIndex >= prizes.length ? 0 : winningIndex];
+            
+            // 紀錄獎品
+            wonPrizesLog.push(currentPrize);
+            remainingDraws--;
+            updateLootDisplay();
+
+            showResultModal(currentPrize);
+        }
+
+        function showResultModal(prize) {
+            const display = document.getElementById('result-display');
+            const btn = document.getElementById('btn-next-action');
+            
+            let contentHtml = '';
+            if (prize.image && prize.image.trim() !== "") {
+                contentHtml = `<img src="${prize.image}" class="w-40 h-40 object-contain mx-auto animate-bounce shadow-lg rounded bg-white">`;
+            } else {
+                contentHtml = `<div class="text-9xl mb-4 animate-bounce">${prize.icon}</div>`;
+            }
+
+            display.innerHTML = `
+                ${contentHtml}
+                <div class="text-4xl font-black text-red-600 mt-4">${prize.label}</div>
+            `;
+            
+            // 根據剩餘次數決定按鈕文字
+            if (remainingDraws > 0) {
+                btn.innerText = `太棒了！還有 ${remainingDraws} 次機會 (點擊繼續)`;
+                btn.classList.remove('bg-green-600');
+                btn.classList.add('bg-red-600');
+            } else {
+                btn.innerText = "抽獎結束，前往登記";
+                btn.classList.remove('bg-red-600');
+                btn.classList.add('bg-green-600');
+            }
+
+            document.getElementById('modal-result').style.display = 'flex';
+        }
+
+        function handleNextAction() {
+            document.getElementById('modal-result').style.display = 'none';
+            
+            if (remainingDraws > 0) {
+                // 重置轉盤按鈕
+                const btnSpin = document.getElementById('btn-spin');
+                btnSpin.disabled = false;
+                btnSpin.classList.remove('opacity-50');
+                btnSpin.innerText = `開始抽獎 (${remainingDraws})`;
+            } else {
+                // 全部抽完，開啟最後領獎視窗
+                openClaimModal();
+            }
+        }
+
+        // ================= 最後登記 =================
+        function openClaimModal() {
+            document.getElementById('modal-claim').style.display = 'flex';
+            document.getElementById('total-wins-count').innerText = wonPrizesLog.length;
+            
+            // 顯示摘要
+            const summary = wonPrizesLog.map(p => p.label).join(", ");
+            document.getElementById('final-summary').innerText = summary;
+            
+            document.getElementById('student-id').value = '';
+            document.getElementById('student-id').focus();
+            document.getElementById('submit-status').innerText = '';
+        }
+
+        async function submitRecord() {
+            const idInput = document.getElementById('student-id');
+            const id = idInput.value.trim();
+            const btnSubmit = document.getElementById('btn-submit');
+
+            if (!/^\d{1,10}$/.test(id)) { 
+                alert("請輸入正確的學號 (數字)");
+                return;
+            }
+
+            btnSubmit.disabled = true;
+            btnSubmit.innerText = "資料上傳中...";
+            
+            // 準備資料：傳送 Array
+            const payload = {
+                studentId: id,
+                prizes: wonPrizesLog.map(p => p.label) // 只傳送名稱陣列
+            };
+
+            try {
+                await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                alert(`✅ 登記成功！\n\n學號：${id}\n共 ${wonPrizesLog.length} 項獎品已存入系統。\n\n按下確定後將回到門口。`);
+                location.reload();
+
+            } catch (e) {
+                console.error(e);
+                alert("網路連線錯誤，請重試或通知老師。");
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = "確認登記";
+            }
+        }
+
+        // 修正回門口功能
+        function handleBackToEntrance() {
+            if(confirm("確定要放棄當前進度並回到門口嗎？")) {
+                location.reload();
+            }
+        }
+
+    </script>
+</body>
+</html>
+
